@@ -11,7 +11,7 @@ MYLISO_CREDENTIALS_URL='https://myliso-credentials.masterotaku487.workers.dev/' 
 
 O app acessa `http://127.0.0.1:8787` por padrão. O pareamento é local e sem PIN; o token é gerado novamente a cada execução, usado uma vez e enviado apenas como Bearer token. A porta não deve ser publicada na Internet.
 
-O Worker precisa permitir o User-Agent do telefone e retornar JSON com as cinco chaves esperadas, diretamente ou dentro de `data`. Se o Worker bloquear uma requisição, a ponte encerra sem iniciar a API e não registra o corpo da resposta nem qualquer valor de credencial.
+O Worker é consultado por `POST /credentials` com a origem local `http://127.0.0.1:8098` e precisa retornar JSON com as cinco chaves esperadas, diretamente ou dentro de `data`. Se o Worker exigir o código de ativação configurado no próprio Worker, forneça-o somente por variável de ambiente: `MYLISO_CREDENTIALS_CODE='seu-codigo'`. Nunca coloque esse código no JavaScript do app ou no Git. A origem pode ser ajustada com `MYLISO_CREDENTIALS_ORIGIN` se a porta local do serviço mudar. Se o Worker bloquear uma requisição, a ponte encerra sem iniciar a API e não registra o corpo da resposta nem qualquer valor de credencial.
 
 Para verificar somente o certificado, sem autenticar na API upstream:
 

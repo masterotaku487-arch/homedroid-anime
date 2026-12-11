@@ -15,7 +15,9 @@ const http = require('node:http')
 const { execFileSync, spawn } = require('node:child_process')
 
 const PACKAGE_NAME = 'com.mylisoflixappv3'
-const CREDENTIALS_URL = process.env.MYLISO_CREDENTIALS_URL || 'https://myliso-credentials.masterotaku487.workers.dev/'
+const CREDENTIALS_URL = process.env.MYLISO_CREDENTIALS_URL || 'https://myliso-credentials.masterotaku487.workers.dev/credentials'
+const CREDENTIALS_ORIGIN = process.env.MYLISO_CREDENTIALS_ORIGIN || 'http://127.0.0.1:8098'
+const CREDENTIALS_CODE = process.env.MYLISO_CREDENTIALS_CODE || ''
 const API_TIMEOUT_MS = Number(process.env.MYLISO_API_TIMEOUT_MS || 90000)
 const PORT = Math.max(1024, Math.min(65535, Number(process.env.MYLISO_BRIDGE_PORT || 8787)))
 let API_AES_KEY
@@ -29,17 +31,32 @@ const DOWNLOAD_DIR = process.env.MYLISO_DOWNLOAD_DIR || path.join(os.homedir(), 
 const relayJobs = new Map()
 function fetchJson(url) {
   return new Promise((resolve, reject) => {
-    const request = https.get(url, { headers: { Accept: 'application/json', 'User-Agent': 'Homedroid-MyLiso-Bridge/1' } }, response => {
+    const body = JSON.stringify(CREDENTIALS_CODE ? { code: CREDENTIALS_CODE } : {})
+    const endpoint = new URL(url)
+    const request = https.request(endpoint, { method: 'POST', headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(body),
+      Origin: CREDENTIALS_ORIGIN,
+      'User-Agent': 'Homedroid-MyLiso-Bridge/1',
+    } }, response => {
       const chunks = []
       response.on('data', chunk => chunks.push(chunk))
       response.on('end', () => {
         const text = Buffer.concat(chunks).toString('utf8')
-        if ((response.statusCode || 0) < 200 || (response.statusCode || 0) >= 300) return reject(new Error(`Worker de credenciais HTTP ${response.statusCode || 0}`))
-        try { resolve(JSON.parse(text)) } catch { reject(new Error('Worker de credenciais retornou JSON inválido.')) }
+        let parsed
+        try { parsed = JSON.parse(text) } catch { parsed = null }
+        if ((response.statusCode || 0) < 200 || (response.statusCode || 0) >= 300) {
+          const detail = typeof parsed?.error === 'string' ? parsed.error : ''
+          return reject(new Error(`Worker de credenciais HTTP ${response.statusCode || 0}${detail ? `: ${detail}` : '.'}`))
+        }
+        if (!parsed) return reject(new Error('Worker de credenciais retornou JSON inválido.'))
+        resolve(parsed)
       })
     })
     request.setTimeout(API_TIMEOUT_MS, () => request.destroy(new Error('Timeout ao consultar o Worker de credenciais.')))
     request.on('error', reject)
+    request.end(body)
   })
 }
 

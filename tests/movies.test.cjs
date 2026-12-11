@@ -41,6 +41,9 @@ test('bundle de filmes possui login persistente, home, player e retorno por hist
 test('ponte MyLiso busca as cinco configurações no Worker e não embute credenciais', () => {
   for (const key of ['apiHostapi', 'AesKeyBase64', 'clientPfxBase64', 'clientPfxPassphrase', 'streamProxyBase']) assert.match(bridge, new RegExp(key))
   assert.match(bridge, /MYLISO_CREDENTIALS_URL/)
+  assert.match(bridge, /POST/)
+  assert.match(bridge, /CREDENTIALS_ORIGIN/)
+  assert.match(bridge, /CREDENTIALS_CODE/)
   assert.doesNotMatch(bridge, /EMBEDDED_API_ASSET|PFX_PASSWORD_SEED|API_SEED|pairingPin/)
   assert.match(bridge, /Pareamento local sem PIN/)
   assert.match(bridge, /Access-Control-Allow-Origin/)
