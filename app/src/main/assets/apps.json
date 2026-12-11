@@ -74,19 +74,14 @@
     "bundle": "filmes",
     "port": 8098,
     "size": "≈ 2 MB",
-    "install": "apk add --no-cache busybox-extras\nmkdir -p /var/lib/filmes",
+    "install": "apk add --no-cache busybox-extras nodejs\nmkdir -p /var/lib/filmes",
     "uninstall": "rm -rf /var/lib/filmes",
     "data": [
       "/var/lib/filmes"
     ],
     "run": [
-      "/bin/busybox-extras",
-      "httpd",
-      "-f",
-      "-p",
-      "8098",
-      "-h",
-      "/var/lib/filmes"
+      "/bin/sh",
+      "/var/lib/filmes/start-filmes.sh"
     ],
     "env": {},
     "update": {

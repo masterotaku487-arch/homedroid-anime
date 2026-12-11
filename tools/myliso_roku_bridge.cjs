@@ -31,7 +31,7 @@ const DOWNLOAD_DIR = process.env.MYLISO_DOWNLOAD_DIR || path.join(os.homedir(), 
 const relayJobs = new Map()
 function fetchJson(url) {
   return new Promise((resolve, reject) => {
-    const body = JSON.stringify(CREDENTIALS_CODE ? { code: CREDENTIALS_CODE } : {})
+    const body = '{}'
     const endpoint = new URL(url)
     const request = https.request(endpoint, { method: 'POST', headers: {
       Accept: 'application/json',
@@ -39,6 +39,7 @@ function fetchJson(url) {
       'Content-Length': Buffer.byteLength(body),
       Origin: CREDENTIALS_ORIGIN,
       'User-Agent': 'Homedroid-MyLiso-Bridge/1',
+      ...(CREDENTIALS_CODE ? { Authorization: `Bearer ${CREDENTIALS_CODE}` } : {}),
     } }, response => {
       const chunks = []
       response.on('data', chunk => chunks.push(chunk))
@@ -68,8 +69,8 @@ function requiredString(value, name) {
 async function loadRemoteConfig() {
   const response = await fetchJson(CREDENTIALS_URL)
   const config = response && typeof response.data === 'object' && !Array.isArray(response.data) ? response.data : response
-  const hostValue = requiredString(config?.apiHostapi, 'apiHostapi')
-  const aesValue = requiredString(config?.AesKeyBase64, 'AesKeyBase64')
+  const hostValue = requiredString(config?.apiHost || config?.apiHostapi, 'apiHost')
+  const aesValue = requiredString(config?.apiAesKeyBase64 || config?.AesKeyBase64, 'apiAesKeyBase64')
   const pfxValue = requiredString(config?.clientPfxBase64, 'clientPfxBase64')
   const passphrase = requiredString(config?.clientPfxPassphrase, 'clientPfxPassphrase')
   STREAM_PROXY_BASE = requiredString(config?.streamProxyBase, 'streamProxyBase').replace(/\/$/, '')

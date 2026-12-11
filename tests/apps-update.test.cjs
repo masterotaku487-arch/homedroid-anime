@@ -24,6 +24,13 @@ test('Anime installs and runs the BusyBox extras httpd applet', () => {
   assert.deepEqual(anime.run.slice(0, 2), ['/bin/busybox-extras', 'httpd']);
 });
 
+test('Filmes instala Node.js e inicia a ponte junto do servidor web', () => {
+  const filmes = catalog.find(app => app.id === 'filmes');
+  assert.ok(filmes, 'Filmes app must exist in the catalog');
+  assert.ok(filmes.install.includes('nodejs'), 'Filmes must install Node.js for the MyLiso bridge');
+  assert.deepEqual(filmes.run, ['/bin/sh', '/var/lib/filmes/start-filmes.sh']);
+});
+
 test('single app updates upgrade Alpine packages only for apk-managed apps', () => {
   const start = serverService.indexOf('} else if (action == ACTION_UPDATE) {');
   const end = serverService.indexOf('} else if (install) {', start);

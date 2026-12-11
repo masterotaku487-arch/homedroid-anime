@@ -5,6 +5,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const dir = path.join(__dirname, '../app/src/main/assets/filmes')
 const bridge = fs.readFileSync(path.join(__dirname, '../tools/myliso_roku_bridge.cjs'), 'utf8')
+const bundledBridge = fs.readFileSync(path.join(dir, 'myliso-bridge.cjs'), 'utf8')
+const launcher = fs.readFileSync(path.join(dir, 'start-filmes.sh'), 'utf8')
 
 test('normaliza resultados de filmes e preserva poster, título e id', () => {
   const movie = Core.normalize({ mediaId: 'm1', name: 'Filme autorizado', posterUrl: 'https://img.example/poster.jpg', rating: 8.4 })
@@ -47,4 +49,7 @@ test('ponte MyLiso busca as cinco configurações no Worker e não embute creden
   assert.doesNotMatch(bridge, /EMBEDDED_API_ASSET|PFX_PASSWORD_SEED|API_SEED|pairingPin/)
   assert.match(bridge, /Pareamento local sem PIN/)
   assert.match(bridge, /Access-Control-Allow-Origin/)
+  assert.equal(bundledBridge, bridge)
+  assert.match(launcher, /node \/var\/lib\/filmes\/myliso-bridge\.cjs/)
+  assert.match(launcher, /httpd -f -p 8098/)
 })
