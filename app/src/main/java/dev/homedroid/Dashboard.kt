@@ -671,7 +671,14 @@ class Dashboard(private val ctx: Context) {
         if (body.has("fileNextApiKey")) {
             val key = body.optString("fileNextApiKey").trim()
             if (key.isNotEmpty() && !key.startsWith("fn_live_")) return Response.error(400, "Use a FileNext key beginning with fn_live_")
-            if (key.isNotEmpty()) cfg.fileNextApiKey = key
+            if (key.isNotEmpty()) {
+                try {
+                    FileNext.verifyKey(key)
+                } catch (e: Exception) {
+                    return Response.error(400, e.message ?: "Could not verify this FileNext key")
+                }
+                cfg.fileNextApiKey = key
+            }
             if (body.optBoolean("clearFileNextApiKey")) cfg.fileNextApiKey = ""
         }
         if (body.has("appsDns")) {

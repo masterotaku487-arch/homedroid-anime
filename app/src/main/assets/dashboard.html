@@ -3130,8 +3130,9 @@ function nextUpload() {
         if (r) return send(true);
         u.state = 'skipped'; return finish();
       }
-      let err = ''; try { err = JSON.parse(x.responseText).error || ''; } catch (e) {}
-      u.state = x.status < 300 ? 'done' : 'failed: ' + (err || x.status);
+      let body = {}; try { body = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status < 300) u.state = body.remote === false ? 'local only: ' + (body.remoteError || 'FileNext unavailable') : 'done';
+      else u.state = 'failed: ' + (body.error || x.status);
       if (x.status === 401) showLogin();
       finish();
     };
@@ -3153,8 +3154,9 @@ function drawTray() {
       ${left.length ? '<button class="btn sm" data-act="cancelUploads">Cancel</button>' : '<button class="btn ghost sm" data-act="clearUploads">Dismiss</button>'}</div>`
     + ups.slice(-6).map(u => {
       const pct = u.state === 'done' ? 100 : u.file.size ? Math.floor(100 * u.loaded / u.file.size) : 0;
+      const meterClass = u.state.startsWith('failed') ? 'bad' : u.state.startsWith('local only') ? 'warn' : 'ok';
       return `<div class="up"><span class="ellipsis">${esc(u.path)}</span><span class="muted">${u.state === 'sending' ? pct + '%' : esc(u.state)}</span>
-        <div class="meter ${u.state.startsWith('failed') ? 'bad' : 'ok'}"><i style="width:${pct}%"></i></div></div>`;
+        <div class="meter ${meterClass}"><i style="width:${pct}%"></i></div></div>`;
     }).join('');
 }
 addEventListener('beforeunload', e => { if (files.active) e.preventDefault(); });

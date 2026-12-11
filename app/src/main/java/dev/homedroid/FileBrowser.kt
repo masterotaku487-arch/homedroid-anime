@@ -256,6 +256,7 @@ class FileBrowser(private val ctx: Context, private val paths: Paths) {
         }
         // FileNext is optional: a failed/unconfigured remote upload must never lose the local file.
         val apiKey = cfg.fileNextApiKey
+        var remoteError: String? = null
         if (apiKey.isNotEmpty()) {
             try {
                 val remote = FileNext.upload(part, f.name, mimeType(f.name), apiKey)
@@ -263,14 +264,17 @@ class FileBrowser(private val ctx: Context, private val paths: Paths) {
                 return Response.json(JSONObject().put("ok", true).put("remote", true)
                     .put("share_url", remote.shareUrl).put("file_id", remote.fileId ?: JSONObject.NULL), 201)
             } catch (e: Exception) {
-                Jobs.line("FileNext upload unavailable for ${f.name}; keeping a local copy: ${e.message}")
+                remoteError = e.message ?: "unknown error"
+                Jobs.line("FileNext upload unavailable for ${f.name}; keeping a local copy: $remoteError")
             }
         }
         if (!part.renameTo(f)) {
             part.delete()
             return Response.error(500, "could not save ${f.name}")
         }
-        return Response.json(JSONObject().put("ok", true).put("remote", false), 201)
+        val response = JSONObject().put("ok", true).put("remote", false)
+        if (remoteError != null) response.put("remoteError", remoteError)
+        return Response.json(response, 201)
     }
 
     // --- between phones in a cluster -------------------------------------------------------
