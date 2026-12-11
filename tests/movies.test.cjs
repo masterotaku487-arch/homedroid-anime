@@ -4,6 +4,7 @@ const Core = require('../app/src/main/assets/filmes/movie-core.js')
 const fs = require('node:fs')
 const path = require('node:path')
 const dir = path.join(__dirname, '../app/src/main/assets/filmes')
+const bridge = fs.readFileSync(path.join(__dirname, '../tools/myliso_roku_bridge.cjs'), 'utf8')
 
 test('normaliza resultados de filmes e preserva poster, título e id', () => {
   const movie = Core.normalize({ mediaId: 'm1', name: 'Filme autorizado', posterUrl: 'https://img.example/poster.jpg', rating: 8.4 })
@@ -35,4 +36,12 @@ test('bundle de filmes possui login persistente, home, player e retorno por hist
   assert.match(js, /localStorage\.setItem\(STORE\.email/)
   assert.match(js, /history\.pushState\(\{ page:\s*'player'\s*\}/)
   assert.match(js, /history\.back\(\)/)
+})
+
+test('ponte MyLiso busca as cinco configurações no Worker e não embute credenciais', () => {
+  for (const key of ['apiHostapi', 'AesKeyBase64', 'clientPfxBase64', 'clientPfxPassphrase', 'streamProxyBase']) assert.match(bridge, new RegExp(key))
+  assert.match(bridge, /MYLISO_CREDENTIALS_URL/)
+  assert.doesNotMatch(bridge, /EMBEDDED_API_ASSET|PFX_PASSWORD_SEED|API_SEED|pairingPin/)
+  assert.match(bridge, /Pareamento local sem PIN/)
+  assert.match(bridge, /Access-Control-Allow-Origin/)
 })
