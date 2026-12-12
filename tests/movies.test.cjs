@@ -4,7 +4,6 @@ const Core = require('../app/src/main/assets/filmes/movie-core.js')
 const fs = require('node:fs')
 const path = require('node:path')
 const dir = path.join(__dirname, '../app/src/main/assets/filmes')
-const bridge = fs.readFileSync(path.join(__dirname, '../tools/myliso_roku_bridge.cjs'), 'utf8')
 const bundledBridge = fs.readFileSync(path.join(dir, 'myliso-bridge.cjs'), 'utf8')
 const launcher = fs.readFileSync(path.join(dir, 'start-filmes.sh'), 'utf8')
 
@@ -40,16 +39,19 @@ test('bundle de filmes possui login persistente, home, player e retorno por hist
   assert.match(js, /history\.back\(\)/)
 })
 
-test('ponte MyLiso busca as cinco configurações no Worker e não embute credenciais', () => {
-  for (const key of ['apiHostapi', 'AesKeyBase64', 'clientPfxBase64', 'clientPfxPassphrase', 'streamProxyBase']) assert.match(bridge, new RegExp(key))
-  assert.match(bridge, /MYLISO_CREDENTIALS_URL/)
-  assert.match(bridge, /POST/)
-  assert.match(bridge, /CREDENTIALS_ORIGIN/)
-  assert.match(bridge, /CREDENTIALS_CODE/)
-  assert.doesNotMatch(bridge, /EMBEDDED_API_ASSET|PFX_PASSWORD_SEED|API_SEED|pairingPin/)
-  assert.match(bridge, /Pareamento local sem PIN/)
-  assert.match(bridge, /Access-Control-Allow-Origin/)
-  assert.equal(bundledBridge, bridge)
+test('bridge MyLiso do app usa CJS local com certificado embutido e rotas compatíveis', () => {
+  assert.match(bundledBridge, /EMBEDDED_API_ASSET/)
+  assert.match(bundledBridge, /API_SEED/)
+  assert.match(bundledBridge, /PFX_PASSWORD_SEED/)
+  assert.match(bundledBridge, /tls\.createSecureContext/)
+  assert.doesNotMatch(bundledBridge, /MYLISO_CREDENTIALS_URL/)
+  assert.match(bundledBridge, /req\.method === 'OPTIONS'/)
+  assert.match(bundledBridge, /Access-Control-Allow-Origin/)
+  assert.match(bundledBridge, /http:\/\/127\.0\.0\.1:8098/)
+  assert.match(bundledBridge, /localApp/)
+  for (const route of ['/pair', '/health', '/api/login', '/api/search', '/api/metadata', '/api/stream']) {
+    assert.ok(bundledBridge.includes(`'${route}'`), `missing local bridge route ${route}`)
+  }
   assert.match(launcher, /node \/var\/lib\/filmes\/myliso-bridge\.cjs/)
   assert.match(launcher, /httpd -f -p 8098/)
 })
