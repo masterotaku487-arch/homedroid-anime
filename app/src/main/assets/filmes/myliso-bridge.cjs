@@ -12,81 +12,46 @@ const path = require('node:path')
 const tls = require('node:tls')
 const https = require('node:https')
 const http = require('node:http')
+const readline = require('node:readline/promises')
 const { execFileSync, spawn } = require('node:child_process')
 
 const PACKAGE_NAME = 'com.mylisoflixappv3'
-const CREDENTIALS_URL = process.env.MYLISO_CREDENTIALS_URL || 'https://myliso-credentials.masterotaku487.workers.dev/credentials'
-const CREDENTIALS_ORIGIN = process.env.MYLISO_CREDENTIALS_ORIGIN || 'http://127.0.0.1:8098'
-const CREDENTIALS_CODE = process.env.MYLISO_CREDENTIALS_CODE || ''
+const API_AES_KEY = Buffer.from('pEEH6rDhqVTy6Og/XOAbD/417Kv8fNXSF5vamMvH7Wc=', 'base64')
+const API_HOST = process.env.MYLISO_HOST || 'x729.l65ad0ku.com'
+const API_ASSET = process.env.MYLISO_ASSET || 'x729.bin'
+const API_SEED = process.env.MYLISO_KDF_SEED || '027qev4b3jb47l'
+const PFX_PASSWORD_SEED = process.env.MYLISO_PFX_SEED || 'osxd179n2ro56w'
+const KDF_SUFFIX_1 = 'VOfjqOOT4Zi2U6v'
+const KDF_SUFFIX_2 = '_s04hrjs05EvMggV_'
+const PFX_SUFFIX_1 = 'Tf5xvwY1H8mG1EE'
+const PFX_SUFFIX_2 = '_xhkhQ8gyf4m4Rfg_'
 const API_TIMEOUT_MS = Number(process.env.MYLISO_API_TIMEOUT_MS || 90000)
 const PORT = Math.max(1024, Math.min(65535, Number(process.env.MYLISO_BRIDGE_PORT || 8787)))
-let API_AES_KEY
-let API_HOST
-let API_PORT = 443
-let API_BASE_PATH = ''
-let API_SNI
-let STREAM_PROXY_BASE = ''
 const MAX_BODY = 64 * 1024
 const DOWNLOAD_DIR = process.env.MYLISO_DOWNLOAD_DIR || path.join(os.homedir(), 'storage', 'downloads', 'MyLiso')
 const relayJobs = new Map()
-function fetchJson(url) {
-  return new Promise((resolve, reject) => {
-    const body = '{}'
-    const endpoint = new URL(url)
-    const request = https.request(endpoint, { method: 'POST', headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      'Content-Length': Buffer.byteLength(body),
-      Origin: CREDENTIALS_ORIGIN,
-      'User-Agent': 'Homedroid-MyLiso-Bridge/1',
-      ...(CREDENTIALS_CODE ? { Authorization: `Bearer ${CREDENTIALS_CODE}` } : {}),
-    } }, response => {
-      const chunks = []
-      response.on('data', chunk => chunks.push(chunk))
-      response.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8')
-        let parsed
-        try { parsed = JSON.parse(text) } catch { parsed = null }
-        if ((response.statusCode || 0) < 200 || (response.statusCode || 0) >= 300) {
-          const detail = typeof parsed?.error === 'string' ? parsed.error : ''
-          return reject(new Error(`Worker de credenciais HTTP ${response.statusCode || 0}${detail ? `: ${detail}` : '.'}`))
-        }
-        if (!parsed) return reject(new Error('Worker de credenciais retornou JSON inválido.'))
-        resolve(parsed)
-      })
-    })
-    request.setTimeout(API_TIMEOUT_MS, () => request.destroy(new Error('Timeout ao consultar o Worker de credenciais.')))
-    request.on('error', reject)
-    request.end(body)
-  })
+// Extraído do APK autorizado e embutido neste arquivo; não é gravado em disco.
+const EMBEDDED_API_ASSET = Buffer.from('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', 'base64')
+
+function unzip(args, options = {}) {
+  return execFileSync('unzip', args, { maxBuffer: 512 * 1024 * 1024, ...options })
 }
 
-function requiredString(value, name) {
-  if (typeof value !== 'string' || !value.trim()) throw new Error(`Worker sem ${name}.`)
-  return value.trim()
+function readAsset() {
+  return Buffer.from(EMBEDDED_API_ASSET)
 }
 
-async function loadRemoteConfig() {
-  const response = await fetchJson(CREDENTIALS_URL)
-  const config = response && typeof response.data === 'object' && !Array.isArray(response.data) ? response.data : response
-  const hostValue = requiredString(config?.apiHost || config?.apiHostapi, 'apiHost')
-  const aesValue = requiredString(config?.apiAesKeyBase64 || config?.AesKeyBase64, 'apiAesKeyBase64')
-  const pfxValue = requiredString(config?.clientPfxBase64, 'clientPfxBase64')
-  const passphrase = requiredString(config?.clientPfxPassphrase, 'clientPfxPassphrase')
-  STREAM_PROXY_BASE = requiredString(config?.streamProxyBase, 'streamProxyBase').replace(/\/$/, '')
-  let endpoint
-  try { endpoint = new URL(hostValue.includes('://') ? hostValue : `https://${hostValue}`) } catch { throw new Error('apiHostapi inválido no Worker.') }
-  if (endpoint.protocol !== 'https:') throw new Error('apiHostapi precisa usar HTTPS.')
-  API_HOST = endpoint.hostname
-  API_PORT = endpoint.port ? Number(endpoint.port) : 443
-  API_BASE_PATH = endpoint.pathname.replace(/\/$/, '')
-  API_SNI = endpoint.hostname
-  API_AES_KEY = Buffer.from(aesValue, 'base64')
-  const pfx = Buffer.from(pfxValue, 'base64')
-  if (API_AES_KEY.length !== 32 || !pfx.length) throw new Error('Worker retornou credenciais criptográficas inválidas.')
-  const identity = { pfx, passphrase }
-  tls.createSecureContext(identity)
-  return identity
+function makeIdentity(inputPath) {
+  const encryptedPfx = readAsset(inputPath)
+  const packageBytes = Buffer.from(PACKAGE_NAME, 'utf8')
+  const kdfPassword = `${API_SEED}${KDF_SUFFIX_1}${KDF_SUFFIX_2}${PACKAGE_NAME}`
+  const aesKey = crypto.pbkdf2Sync(kdfPassword, packageBytes, 100000, 32, 'sha256')
+  const iv = crypto.createHash('sha256').update(packageBytes).digest().subarray(0, 16)
+  const decipher = crypto.createDecipheriv('aes-256-cbc', aesKey, iv)
+  const pfx = Buffer.concat([decipher.update(encryptedPfx), decipher.final()])
+  const passphrase = `${PFX_PASSWORD_SEED}${PFX_SUFFIX_1}${PFX_SUFFIX_2}${PACKAGE_NAME}`
+  tls.createSecureContext({ pfx, passphrase })
+  return { pfx, passphrase }
 }
 
 function encryptEnvelope(value) {
@@ -128,10 +93,9 @@ function upstreamRequest(method, route, body, accessToken, identity) {
   return new Promise((resolve, reject) => {
     const req = https.request({
       hostname: API_HOST,
-      port: API_PORT,
+      port: 443,
       method,
-      path: `${API_BASE_PATH}${route}`,
-      servername: API_SNI,
+      path: route,
       headers,
       pfx: identity.pfx,
       passphrase: identity.passphrase,
@@ -184,9 +148,6 @@ function writeJson(res, status, value) {
     'Content-Length': data.length,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Accept, Content-Type, Authorization',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   })
   res.end(data)
 }
@@ -227,6 +188,10 @@ function startHlsAudioTranscode(source, host) {
     throw new Error('Host HLS fora da lista permitida.')
   }
 
+  const proxyUrl = new URL('https://stream-cdn.masterotaku487.workers.dev/proxy/stream.m3u8')
+  proxyUrl.searchParams.set('url', source)
+  const workerSource = proxyUrl.toString()
+
   const token = crypto.randomBytes(18).toString('hex')
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'myliso-roku-aac-'))
   const playlist = path.join(directory, 'index.m3u8')
@@ -237,9 +202,10 @@ function startHlsAudioTranscode(source, host) {
     '-reconnect', '1', '-reconnect_at_eof', '1',
     '-reconnect_streamed', '1', '-reconnect_delay_max', '10',
     '-rw_timeout', '15000000', '-allowed_extensions', 'ALL',
-    '-re', '-i', source,
+    '-user_agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36',
+    '-re', '-i', workerSource,
     '-map', '0:v:0', '-map', '0:a:0?',
-    '-c:v', 'copy', '-c:a', 'copy',
+    '-c:v', 'copy', '-c:a', 'aac', '-profile:a', 'aac_low', '-ac', '2', '-ar', '48000', '-b:a', '128k',
     '-f', 'hls', '-hls_time', '4', '-hls_list_size', '8',
     '-hls_flags', 'delete_segments+append_list+independent_segments',
     '-hls_segment_type', 'mpegts', '-hls_segment_filename', segmentPattern, playlist,
@@ -270,7 +236,7 @@ function startHlsAudioTranscode(source, host) {
     fs.rm(directory, { recursive: true, force: true }, () => {})
   }, 2 * 60 * 60 * 1000)
   expiry.unref?.()
-  console.log(`Relay HLS MPEG-TS (H.264/AAC copiados) iniciado para ${host}`)
+  console.log(`Relay HLS MPEG-TS (H.264 copiado; áudio AAC-LC estéreo) iniciado para ${host}`)
   return `http://${host}/play/${token}/index.m3u8`
 }
 
@@ -301,9 +267,66 @@ function compactMetadata(value) {
   return one ? { episodes: [one] } : {}
 }
 
+async function getUrlFromTermux(identity) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    const email = (process.env.MYLISO_EMAIL || await rl.question('Email MyLiso: ')).trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email inválido.')
+    const queryArg = process.argv.slice(process.argv.indexOf('--get-url') + 1).join(' ').trim()
+    const query = (queryArg || await rl.question('Título do vídeo: ')).trim()
+    if (!query) throw new Error('Digite o título do vídeo.')
+
+    const login = await upstreamRequest('POST', '/authentication', { email }, null, identity)
+    const accessToken = String(login.data?.accessToken || '').trim()
+    if (login.status < 200 || login.status >= 300 || !accessToken) throw new Error(safeMessage(login.data))
+
+    const search = await upstreamRequest('GET', `/medias?${new URLSearchParams({ q: query, limit: '20', page: '1' })}`, undefined, accessToken, identity)
+    const results = Array.isArray(search.data) ? search.data : (search.data?.data || search.data?.items || search.data?.results || [])
+    if (search.status < 200 || search.status >= 300 || !results.length) throw new Error('Nenhum vídeo encontrado.')
+    console.log('\nResultados:')
+    results.forEach((item, index) => console.log(`${index + 1}. ${item.title || item.name || item.slug || item.id}`))
+    const mediaPick = Number((await rl.question('Número do vídeo: ')).trim()) - 1
+    if (!Number.isInteger(mediaPick) || !results[mediaPick]) throw new Error('Número de vídeo inválido.')
+    const mediaId = String(results[mediaPick].id || results[mediaPick].mediaId || '').trim()
+    if (!mediaId) throw new Error('Resultado sem identificador de mídia.')
+
+    const metadata = await upstreamRequest('GET', `/metadata?${new URLSearchParams({ mediaId })}`, undefined, accessToken, identity)
+    if (metadata.status < 200 || metadata.status >= 300) throw new Error(safeMessage(metadata.data))
+    const compact = compactMetadata(metadata.data)
+    const episodes = []
+    for (const season of compact.seasons || []) {
+      for (const episode of season.episodes || []) episodes.push({ ...episode, season: season.number })
+    }
+    for (const episode of compact.episodes || []) episodes.push(episode)
+    if (!episodes.length) throw new Error('A API não retornou episódios/recursos reproduzíveis.')
+    console.log('\nEpisódios/recursos:')
+    episodes.forEach((episode, index) => console.log(`${index + 1}. ${episode.title || `Episódio ${episode.number || index + 1}`} — ${episode.resource.length} recurso(s)`))
+    const episodePick = Number((await rl.question('Número do episódio: ')).trim()) - 1
+    if (!Number.isInteger(episodePick) || !episodes[episodePick]) throw new Error('Número de episódio inválido.')
+    const resources = episodes[episodePick].resource || []
+    resources.forEach((resource, index) => console.log(`${index + 1}. Recurso ${index + 1}${resource.audioOption ? ` — ${resource.audioOption}` : ''}`))
+    const resourcePick = resources.length > 1 ? Number((await rl.question('Número do recurso: ')).trim()) - 1 : 0
+    if (!Number.isInteger(resourcePick) || !resources[resourcePick]) throw new Error('Número de recurso inválido.')
+
+    const stream = await upstreamRequest('GET', `/media/stream?${new URLSearchParams({ resourceId: resources[resourcePick].id })}`, undefined, accessToken, identity)
+    if (stream.status < 200 || stream.status >= 300) throw new Error(safeMessage(stream.data))
+    const source = String(stream.data?.source || '').trim()
+    if (!/^https:\/\//i.test(source)) throw new Error('A API não retornou uma URL HTTPS direta para esse recurso.')
+    console.log('\nURL ORIGINAL DO VÍDEO:')
+    console.log(source)
+    const workerTest = new URL('https://stream-cdn.masterotaku487.workers.dev/')
+    workerTest.searchParams.set('key', 'NDZNJvk76ge1iZpjWaJ2NVRpaL-lpBkcGK6FVLQa3TY')
+    workerTest.searchParams.set('url', source)
+    console.log('\nLINK DO WORKER PARA TESTAR:')
+    console.log(workerTest.toString())
+  } finally {
+    rl.close()
+  }
+}
+
 async function start() {
   if (process.argv.includes('--help') || process.argv.includes('-h')) {
-    console.log('Uso: node tools/myliso_roku_bridge.cjs [--check-cert]')
+    console.log('Uso: node myliso_roku_bridge_embedded.cjs [--check-cert]')
     console.log('Opcional: MYLISO_BRIDGE_PORT=8787 MYLISO_API_TIMEOUT_MS=90000')
     process.exitCode = 0
     return
@@ -312,12 +335,18 @@ async function start() {
     throw new Error('Este pacote mínimo está configurado para o host primário; use o host que foi validado no Termux.')
   }
 
-  const identity = await loadRemoteConfig()
-  if (process.argv.includes('--check-cert')) {
-    console.log('Configuração remota carregada e certificado cliente aceito pelo Node.js.')
+  const identity = makeIdentity()
+  if (process.argv.includes('--get-url')) {
+    await getUrlFromTermux(identity)
     return
   }
+  if (process.argv.includes('--check-cert')) {
+    console.log('Certificado primário decifrado e aceito pelo Node.js. Nenhuma chamada de rede foi feita.')
+    return
+  }
+  const pairingPin = String(crypto.randomInt(100000, 1000000))
   const bridgeToken = crypto.randomBytes(32).toString('hex')
+  const failedPairAttempts = new Map()
   let pairUsed = false
   let accessToken = null
   const mediaIndex = new Map()
@@ -328,16 +357,36 @@ async function start() {
     const ip = clientIp(req)
     if (!isLanAddress(ip)) return writeJson(res, 403, { error: 'Somente dispositivos da rede local são aceitos.' })
     const url = new URL(req.url, 'http://127.0.0.1')
+    const origin = String(req.headers.origin || '')
+    const corsOrigin = ['http://127.0.0.1:8098', 'http://localhost:8098'].includes(origin) ? origin : ''
+    if (corsOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', corsOrigin)
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Content-Type, Authorization')
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      res.setHeader('Vary', 'Origin')
+    }
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204)
+      return res.end()
+    }
     if (url.pathname.startsWith('/api/')) console.log(`Roku ${req.method} ${url.pathname}`)
-
-    if (req.method === 'OPTIONS') return writeJson(res, 204, {})
 
     if (req.method === 'GET' && url.pathname === '/health') {
       return writeJson(res, 200, { ok: true, name: 'MyLiso Roku bridge' })
     }
 
     if (req.method === 'POST' && url.pathname === '/pair') {
-      if (pairUsed) return writeJson(res, 409, { error: 'Ponte já pareada. Reinicie a ponte para gerar uma nova sessão.' })
+      let body
+      try { body = await readJson(req) } catch (error) { return writeJson(res, 400, { error: error.message }) }
+      if (pairUsed) return writeJson(res, 409, { error: 'PIN já utilizado. Reinicie a ponte no Termux para parear novamente.' })
+      const attempts = failedPairAttempts.get(ip) || 0
+      if (attempts >= 5) return writeJson(res, 429, { error: 'Muitas tentativas de pareamento. Reinicie a ponte no Termux.' })
+      const candidate = String(body.pin || '')
+      const localApp = (ip === '127.0.0.1' || ip === '::1') && !!corsOrigin
+      if (!localApp && candidate !== pairingPin) {
+        failedPairAttempts.set(ip, attempts + 1)
+        return writeJson(res, 401, { error: 'PIN incorreto.' })
+      }
       pairUsed = true
       return writeJson(res, 200, { ok: true, token: bridgeToken })
     }
@@ -365,7 +414,7 @@ async function start() {
           'Content-Type': fileName.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp2t',
           'Content-Length': stat.size,
           'Cache-Control': 'no-store',
-          'Access-Control-Allow-Origin': '*',
+          ...(corsOrigin ? { 'Access-Control-Allow-Origin': corsOrigin, 'Vary': 'Origin' } : {}),
           Connection: 'close',
         })
         if (req.method === 'HEAD') return res.end()
@@ -377,7 +426,7 @@ async function start() {
     const auth = String(req.headers.authorization || '')
     const suppliedToken = auth.startsWith('Bearer ') ? auth.slice(7) : ''
     const tokenMatches = suppliedToken.length === bridgeToken.length && crypto.timingSafeEqual(Buffer.from(suppliedToken), Buffer.from(bridgeToken))
-    if (!pairUsed || !tokenMatches) return writeJson(res, 401, { error: 'Pareie a ponte local antes de usar a API MyLiso.' })
+    if (!pairUsed || !tokenMatches) return writeJson(res, 401, { error: 'Pareie o Roku com o PIN mostrado no Termux.' })
 
     let body = {}
     if (req.method === 'POST') {
@@ -421,7 +470,7 @@ async function start() {
         console.log(`Roku metadata: identificador ${mediaId ? 'resolvido' : 'ausente'}`)
         if (!mediaId) return writeJson(res, 400, { error: 'Não foi possível identificar a mídia selecionada.' })
         route = `/metadata?${new URLSearchParams({ mediaId })}`
-      } else if (url.pathname === '/api/stream' && req.method === 'POST') {
+      } else if ((url.pathname === '/api/stream' || url.pathname === '/api/raw-stream') && req.method === 'POST') {
         let resourceId = String(body.resourceId || '').trim()
         if (!resourceId) {
           const episodeIndex = Number(body.episodeIndex)
@@ -477,6 +526,7 @@ async function start() {
         for (const season of seasons) for (const episode of season.episodes || []) lastMetadataResources.push(episode.resource || [])
         for (const episode of compact.episodes || []) lastMetadataResources.push(episode.resource || [])
       }
+      if (url.pathname === '/api/raw-stream') return writeJson(res, 200, result.data)
       if (url.pathname === '/api/download') {
         const source = String(result.data?.source || result.data?.sourceMp4 || '').trim()
         if (!source) return writeJson(res, 502, { error: 'A API não retornou um link para download.' })
@@ -519,7 +569,7 @@ async function start() {
     console.log(`Porta: ${PORT}`)
     if (addresses.length) for (const address of addresses) console.log(`No canal Roku, use: http://${address}:${PORT}`)
     else console.log(`No canal Roku, use o IP Wi-Fi deste telefone na porta ${PORT}.`)
-    console.log('Pareamento local sem PIN; mantenha esta porta apenas na rede confiável.')
+    console.log(`PIN de pareamento (uso único): ${pairingPin}`)
     console.log('Mantenha este processo aberto durante o uso. Não compartilhe o PIN nem exponha a porta à Internet.')
   })
 
