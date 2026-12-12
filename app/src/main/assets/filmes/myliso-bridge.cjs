@@ -14,6 +14,7 @@ const https = require('node:https')
 const http = require('node:http')
 const readline = require('node:readline/promises')
 const { execFileSync, spawn } = require('node:child_process')
+const MovieCore = require('./movie-core.js')
 
 const PACKAGE_NAME = 'com.mylisoflixappv3'
 const API_AES_KEY = Buffer.from('pEEH6rDhqVTy6Og/XOAbD/417Kv8fNXSF5vamMvH7Wc=', 'base64')
@@ -541,11 +542,13 @@ async function start() {
         return writeJson(res, 202, { ok: true, status: 'started', file: output })
       }
       if (url.pathname === '/api/stream') {
-        const source = String(result.data?.source || '').trim()
-        if (source && /\.m3u8(?:\?|$)/i.test(source)) {
-          const host = String(req.headers.host || '').split(',')[0]
-          if (!host) return writeJson(res, 502, { error: 'Não foi possível descobrir o endereço local do relay.' })
-          return writeJson(res, 200, { source: startHlsAudioTranscode(source, host), streamformat: 'hls' })
+        const source = MovieCore.stream(result.data)
+        if (source) {
+          const proxiedSource = MovieCore.buildProxyUrl(source)
+          const nested = result.data?.data && typeof result.data.data === 'object'
+          const streamData = nested ? result.data.data : result.data
+          const updated = { ...streamData, source: proxiedSource }
+          return writeJson(res, 200, nested ? { ...result.data, data: updated } : updated)
         }
       }
       return writeJson(res, 200, url.pathname === '/api/metadata' ? compactMetadata(result.data) : result.data)

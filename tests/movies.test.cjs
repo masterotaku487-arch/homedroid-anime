@@ -28,6 +28,23 @@ test('extrai fonte HLS ou MP4 do bridge', () => {
   assert.equal(Core.stream({ data: { sourceMp4: 'https://cdn.example/movie.mp4' } }), 'https://cdn.example/movie.mp4')
 })
 
+test('gera URLs do proxy CDN para playlists HLS, segmentos M4S e MP4', () => {
+  for (const source of [
+    'https://cdn.example/path/master.m3u8?token=a%2Fb',
+    'https://cdn.example/path/segment.m4s?token=c',
+    'https://cdn.example/path/movie.mp4?token=d',
+  ]) {
+    const proxy = new URL(Core.buildProxyUrl(source))
+    assert.equal(proxy.origin, Core.PROXY_BASE)
+    assert.equal(proxy.searchParams.get('url'), source)
+  }
+  assert.equal(Core.isHlsUrl(Core.buildProxyUrl('https://cdn.example/master.m3u8')), true)
+  assert.equal(Core.isHlsUrl(Core.buildProxyUrl('https://cdn.example/master.m3m8')), true)
+  assert.equal(new URL(Core.buildProxyUrl('https://cdn.example/master.m3m8')).pathname, '/proxy/master.m3u8')
+  assert.throws(() => Core.buildProxyUrl('https://127.0.0.1/private.m3u8'), /HTTP\(S\) públicas/)
+  assert.throws(() => Core.buildProxyUrl('file:///private/movie.mp4'), /HTTP\(S\) públicas/)
+})
+
 test('bundle de filmes possui login persistente, home, player e retorno por histórico', () => {
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8')
   const js = fs.readFileSync(path.join(dir, 'movie.js'), 'utf8')
@@ -49,6 +66,8 @@ test('bridge MyLiso do app usa CJS local com certificado embutido e rotas compat
   assert.match(bundledBridge, /Access-Control-Allow-Origin/)
   assert.match(bundledBridge, /http:\/\/127\.0\.0\.1:8098/)
   assert.match(bundledBridge, /localApp/)
+  assert.match(bundledBridge, /require\('\.\/movie-core\.js'\)/)
+  assert.match(bundledBridge, /MovieCore\.buildProxyUrl\(source\)/)
   for (const route of ['/pair', '/health', '/api/login', '/api/search', '/api/metadata', '/api/stream']) {
     assert.ok(bundledBridge.includes(`'${route}'`), `missing local bridge route ${route}`)
   }
